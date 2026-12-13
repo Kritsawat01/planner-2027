@@ -778,11 +778,20 @@ function drawInk(c,id){const top=c.getContext('2d'),low=underOf(c).getContext('2
   for(const s of S.ink[id]||[])stroke(s.t==='hi'?low:top,s)}
 /* the one stroke (or erase) being drawn right now */
 let active=null;
+/* hold the pen still at the end of a line and it snaps straight; keep holding to swing the end around */
+const HOLD_MS=3000;
+function straightLine(a,end){const [x0,y0]=a.cur.p;let [x,y]=end;const ang=Math.abs(Math.atan2(y-y0,x-x0))*180/Math.PI;
+  if(ang<4||ang>176)y=y0;else if(Math.abs(ang-90)<4)x=x0; /* nearly level or upright: make it exact */
+  a.cur.p=[x0,y0,x,y]}
+function watchHold(a,q){if(a.anchor&&Math.hypot(q[0]-a.anchor[0],q[1]-a.anchor[1])<6)return; /* a trembling hand still counts as holding */
+  a.anchor=q;clearTimeout(a.hold);if(a.straight)return;
+  a.hold=setTimeout(()=>{if(active!==a||!a.cur||Math.hypot(a.raw[0]-a.cur.p[0],a.raw[1]-a.cur.p[1])<20)return;
+    a.straight=true;straightLine(a,a.raw);paint(a)},HOLD_MS)}
 /* the whole stroke is repainted over a copy of the page, so see-through ink does not build up in dots */
 function paint(a){a.raf=0;if(active!==a||!a.cur)return;const x=a.on.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,a.on.width,a.on.height);x.drawImage(a.base,0,0);x.restore();stroke(x,a.cur)}
-function endStroke(keep){const a=active;if(!a)return;active=null;cancelAnimationFrame(a.raf);
+function endStroke(keep){const a=active;if(!a)return;active=null;cancelAnimationFrame(a.raf);clearTimeout(a.hold);
   /* finish exactly where the pen lifted */
-  if(a.cur&&a.ease<1){const p=a.cur.p;if(Math.hypot(a.raw[0]-p[p.length-2],a.raw[1]-p[p.length-1])>.8)p.push(...a.raw)}
+  if(a.cur&&a.ease<1&&!a.straight){const p=a.cur.p;if(Math.hypot(a.raw[0]-p[p.length-2],a.raw[1]-p[p.length-1])>.8)p.push(...a.raw)}
   if(a.cur){if(keep){(S.ink[a.id]||(S.ink[a.id]=[])).push(a.cur);undoStack.push({t:'add',id:a.id,s:a.cur});save()}drawInk(a.c,a.id)}}
 function bindInk(c,id){
   const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*PW*10)/10,Math.round((e.clientY-r.top)/r.height*PH*10)/10]};
@@ -799,13 +808,13 @@ function bindInk(c,id){
     if(S.ui.erase){erase(at(e));return}
     const k=tool(),b=brush(k);active.cur={t:k,c:b.c,w:b.w,a:b.a,p:at(e)};
     /* the line trails the pen a little, which irons out hand shake */
-    active.ease=1-b.s*.82;active.tip=active.raw=active.cur.p.slice();
+    active.ease=1-b.s*.82;active.tip=active.raw=active.cur.p.slice();watchHold(active,active.raw);
     active.on=k==='hi'?underOf(c):c;active.base=h('canvas',{width:c.width,height:c.height});active.base.getContext('2d').drawImage(active.on,0,0);stroke(active.on.getContext('2d'),active.cur)};
   c.onpointermove=e=>{if(!active||active.c!==c||e.pointerId!==active.pid)return;
     /* take every sample the pencil recorded, not only one per frame */
     const list=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];
     for(const ev of list.length?list:[e]){const q=at(ev);if(S.ui.erase){erase(q);continue}const cur=active.cur;if(!cur)return;
-      active.raw=q;const tip=active.tip=[active.tip[0]+(q[0]-active.tip[0])*active.ease,active.tip[1]+(q[1]-active.tip[1])*active.ease];
+      active.raw=q;watchHold(active,q);if(active.straight){straightLine(active,q);continue}const tip=active.tip=[active.tip[0]+(q[0]-active.tip[0])*active.ease,active.tip[1]+(q[1]-active.tip[1])*active.ease];
       const n=cur.p.length;if(Math.hypot(tip[0]-cur.p[n-2],tip[1]-cur.p[n-1])<(cur.t==='hi'?1.6:.8))continue;cur.p.push(Math.round(tip[0]*10)/10,Math.round(tip[1]*10)/10)}
     if(active.cur&&!active.raf){const a=active;a.raf=requestAnimationFrame(()=>paint(a))}};
   c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active&&active.c===c&&e.pointerId===active.pid)endStroke(true)};
