@@ -779,7 +779,7 @@ function drawInk(c,id){const top=c.getContext('2d'),low=underOf(c).getContext('2
 /* the one stroke (or erase) being drawn right now */
 let active=null;
 /* hold the pen still at the end of a line and it snaps straight; keep holding to swing the end around */
-const HOLD_MS=3000;
+const HOLD_MS=2000;
 function straightLine(a,end){const [x0,y0]=a.cur.p;let [x,y]=end;const ang=Math.abs(Math.atan2(y-y0,x-x0))*180/Math.PI;
   if(ang<4||ang>176)y=y0;else if(Math.abs(ang-90)<4)x=x0; /* nearly level or upright: make it exact */
   a.cur.p=[x0,y0,x,y]}

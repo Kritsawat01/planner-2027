@@ -1,5 +1,5 @@
 // ใช้เฉพาะตอนเปิดผ่านลิงก์ https: ให้เปิดแบบออฟไลน์ได้
-const CACHE = 'planner-v15';
+const CACHE = 'planner-v16';
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html'])));
