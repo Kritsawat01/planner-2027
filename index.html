@@ -46,8 +46,10 @@ header .grow{flex:1}
 #unzoom{position:absolute;right:12px;bottom:6px;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700}
 #unzoom[hidden]{display:none}
 /* a resting finger or palm must never select the page; only text boxes can be selected */
+body.zoomed #months{visibility:hidden}
+body.zoomed header{display:none}
 body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-body:not(.mode-write) :is(input,textarea){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#penpop input,body:not(.mode-write) :is(input,textarea){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 footer{flex:none;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 8px max(10px,env(safe-area-inset-bottom))}
 #tabs,.tools{display:flex;align-items:center;gap:2px;padding:5px;border-radius:22px;max-width:100%}
 #tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;width:62px;padding:5px 0 4px;border-radius:17px;font-size:11px;font-weight:600;color:var(--mute)}
@@ -95,6 +97,27 @@ canvas.ink{position:absolute;inset:0;width:560px;height:780px;pointer-events:non
 .mode-hand .page .body :is(.tbtn,.tbtn *,svg.edit,svg.edit *,.photo button,.photo button *){pointer-events:auto}
 .mode-write .tbtn{position:relative;z-index:6}
 svg.edit{cursor:pointer;flex:none}
+.pics{position:absolute;inset:0;z-index:4;pointer-events:none}
+.pic{position:absolute;pointer-events:auto;touch-action:none;cursor:move}
+.pic img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+.mode-write .pic{pointer-events:none}
+.pic button{position:absolute;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--on);font-size:22px;display:none;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.4);touch-action:none}
+.pic.on{outline:2px dashed var(--accent);outline-offset:2px}
+.mode-type .pic.on button,.mode-hand .pic.on button{display:grid}
+.pic .del{left:-20px;top:-20px}.pic .turn{right:-20px;top:-20px;cursor:grab}.pic .size{right:-20px;bottom:-20px;cursor:nwse-resize}
+:root[data-theme=light] canvas.ink{mix-blend-mode:multiply}
+#penpop{position:absolute;left:68px;top:50%;transform:translateY(-50%);width:262px;max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain;border-radius:22px;padding:14px;z-index:12;background:color-mix(in srgb,var(--paper) 94%,transparent);display:flex;flex-direction:column;gap:8px;touch-action:pan-y;font-size:13px}
+#penpop[hidden]{display:none}
+#penpop>*{flex:none}
+#penpop .row{justify-content:space-between;gap:8px}
+#penpop .lab{color:var(--mute)}
+#penpop .lab b{color:var(--ink);font-variant-numeric:tabular-nums}
+#penpop input[type=range]{flex:1;width:100%;accent-color:var(--accent);height:28px}
+#penpop .sample{width:220px;height:60px;align-self:center;background:var(--paper2);border-radius:12px}
+#penpop .opts{gap:7px}
+#penpop .sw{width:28px;height:28px}
+#penpop .wheel{width:180px;height:180px}
+@media(max-width:600px){#penpop{left:8px;right:8px;width:auto;top:auto;bottom:56px;transform:none;max-height:calc(100% - 64px)}}
 .item button.open{flex:1;width:auto;height:auto;min-width:0;display:flex;gap:8px;align-items:center;text-align:left;color:var(--ink);font-size:14px;border-radius:6px;padding:2px 0}
 .item button.open:hover{background:var(--paper2)}
 #sheet input.day{width:auto;background:var(--paper2);border-radius:10px;padding:6px 10px;font-weight:700}
@@ -129,6 +152,8 @@ svg.edit{cursor:pointer;flex:none}
 .photo img{width:100%;height:100%;object-fit:cover}
 .photo .x,.photo .change{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-size:20px;display:grid;place-items:center}
 .photo .change{right:48px}
+.photo .x.drop{background:var(--line);color:var(--ink)}
+.mode-write .photo .x.drop{z-index:6}
 .photo .change svg.i{width:18px;height:18px}
 .mode-write .photo .x,.mode-write .photo .change,.mode-write .photo>.pick:only-child{z-index:6}
 .mode-write .photo>.pick:only-child,.mode-write .vision button.soft{position:relative;z-index:6}
@@ -260,6 +285,7 @@ svg.edit{cursor:pointer;flex:none}
   <div id="bookbox"></div>
   <nav id="months" aria-label="เดือน"></nav>
   <button id="unzoom" class="glass" hidden></button>
+  <div id="penpop" class="glass" hidden></div>
 </main>
 <footer>
   <nav id="tabs" class="glass" aria-label="หมวดในเล่ม"></nav>
@@ -272,12 +298,14 @@ svg.edit{cursor:pointer;flex:none}
     <button data-mode="write" aria-label="โหมดเขียน" title="เขียน"></button>
     <button data-mode="hand" aria-label="โหมดพลิกหน้า" title="พลิกหน้า"></button>
     <i class="sep"></i>
+    <button id="addpic" aria-label="แทรกรูปลงหน้า" title="แทรกรูป"></button>
     <button id="today" aria-label="บันทึก tracker"></button>
   </div>
 </footer>
 <div id="veil"><div id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="pick" accept="image/*" hidden>
+<input type="file" id="stick" accept="image/*" multiple hidden>
 <input type="file" id="imp" accept="application/json,.json" hidden>
 
 <script>
@@ -314,6 +342,8 @@ const PENS=['#2e2a26','#c23b3b','#2a5db0','#2f7d4f','#f2c230'];
 const ICONS={home:'M4 11l8-7 8 7M6 10v10h12V10',year:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   month:'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',week:'M4 5h16v14H4zM9 5v14M15 5v14',kake:'M4 7h15v12H4zM4 7l11-3v3M15 13h.01',track:'M4 4v16h16M7 15l4-5 3 3 5-7',
   type:'M5 7V5h14v2M12 5v14M9 19h6',write:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',hand:'M8 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-6a1.5 1.5 0 013 0v9c0 4-2.5 7-6 7-3 0-4-2-7-7a1.5 1.5 0 012.5-1.5L8 14',
+  ball:'M5 19l2-5L17 4l3 3L10 17zM14 7l3 3M5 19l5-2',pencil:'M4 20l1.5-5L16 4.500l3.500 3.500L9 18.500zM13.500 7l3.500 3.500M5.500 15l3.500 3.500',
+  hi:'M9 15l-3-3 8-8 6 6-8 8zM6 12l-1 5 2 2 5-1M3 21h9',
   plus:'M12 5v14M5 12h14',prev:'M14 6l-6 6 6 6',next:'M10 6l6 6-6 6',undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',erase:'M8 20h12M5 16l9-11 6 5-8 10H8z',
   sun:'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5',moon:'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
   gear:'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',book:'M6 3h13v18H6a2 2 0 01-2-2V5a2 2 0 012-2zM8 3v18',image:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01',
@@ -322,12 +352,12 @@ const ICONS={home:'M4 11l8-7 8 7M6 10v10h12V10',year:'M4 4h6v6H4zM14 4h6v6h-6zM4
 
 /* ---------- storage ---------- */
 const fresh=()=>({v:1,cover:{color:COLORS[0],pat:'matte',tie:tieDefault(),photo:'',title:'My Planner'},look:{theme:'auto',bg:BGS[0],style:'frost',photo:''},year:2027,
-  profile:{photo:'',name:'',tel:'',others:''},vision:[{},{},{},{}],text:{},track:{},kake:{},ink:{},
-  ui:{sec:'home',i:0,mode:'type',closed:true,gview:'month',gmonth:0,pen:PENS[0],size:2.5,erase:false}});
+  profile:{photo:'',name:'',tel:'',others:''},vision:[{},{},{},{}],text:{},track:{},kake:{},ink:{},pics:{},
+  ui:{sec:'home',i:0,mode:'type',closed:true,gview:'month',gmonth:0,tool:'ball',erase:false}});
 let S=fresh(), db=null, timer=0, canSave=true;
 const openDB=()=>new Promise((ok,no)=>{const q=indexedDB.open('planner2027',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 function normalize(d){const f=fresh();const o=Object.assign(f,d);o.cover=Object.assign(fresh().cover,d.cover);o.profile=Object.assign(fresh().profile,d.profile);o.ui=Object.assign(fresh().ui,d.ui);o.look=Object.assign(fresh().look,d.look);if(o.cover.pat==='pebble'&&o.cover.color==='#8a5432')o.cover.color=COLORS[0];if(!PATTERNS[o.cover.pat])o.cover.pat='matte';const old=d.cover&&d.cover.strap;o.cover.tie=Object.assign(tieDefault(),old==='cord'?{type:'cord',n:1}:old==='none'?{type:'none'}:null,d.cover&&d.cover.tie);delete o.cover.strap;{const t=o.cover.tie;if(!t.right){if((t.dir==='y'||t.dir==='xy')&&t.px===20)t.px=86;t.right=1}}
-  if(!Array.isArray(o.vision))o.vision=fresh().vision;for(const k of ['text','track','kake','ink'])if(!o[k]||typeof o[k]!=='object')o[k]={};return o}
+  if(!Array.isArray(o.vision))o.vision=fresh().vision;for(const k of ['text','track','kake','ink','pics'])if(!o[k]||typeof o[k]!=='object')o[k]={};return o}
 async function load(){
   try{db=await openDB();const d=await new Promise((ok,no)=>{const q=db.transaction('kv').objectStore('kv').get('state');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});if(d)S=normalize(d)}
   catch(e){db=null;try{const d=localStorage.getItem('planner2027');if(d)S=normalize(JSON.parse(d))}catch(_){canSave=false}}
@@ -394,14 +424,14 @@ function tieArt(t){if(t.type==='none')return null;
 const hex2hsv=x=>{const n=parseInt(x.slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255,v=Math.max(r,g,b),c=v-Math.min(r,g,b);
   const h=!c?0:v===r?((g-b)/c+6)%6:v===g?(b-r)/c+2:(r-g)/c+4;return[h*60,v?c/v:0,v]};
 const hsv2hex=(h,s,v)=>'#'+[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}).join('');
-function colorWheel(start,label,put,done){let [hu,sa,va]=hex2hsv(start),raf=0;
+function colorWheel(start,label,put,done,after){let [hu,sa,va]=hex2hsv(start),raf=0;
   const dot=h('i',{class:'dot'}),shade=h('i',{class:'shade'});
   const wheel=h('div',{class:'wheel',tabIndex:0,role:'slider','aria-label':'วงล้อ'+label+' (ปุ่มซ้ายขวาเปลี่ยนเฉดสี ขึ้นลงเปลี่ยนความสด)'},shade,dot);
   const hex=h('input',{type:'text',class:'hex',maxLength:7,'aria-label':'รหัส'+label,spellcheck:false,autocomplete:'off'});
   const val=h('input',{type:'range',class:'val',min:0,max:100,step:1,'aria-label':'ความสว่างของ'+label});
   const paint=skipHex=>{const c=hsv2hex(hu,sa,va),a=hu*Math.PI/180;dot.style.cssText=`left:${50+50*sa*Math.cos(a)}%;top:${50+50*sa*Math.sin(a)}%;background:${c}`;
     shade.style.opacity=1-va;val.value=Math.round(va*100);val.style.setProperty('--c',hsv2hex(hu,sa,1));if(!skipHex)hex.value=c;wheel.setAttribute('aria-valuetext',c)};
-  const push=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;put(hsv2hex(hu,sa,va));save();render()})};
+  const push=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;put(hsv2hex(hu,sa,va));save();(after||render)()})};
   const change=skipHex=>{paint(skipHex);push()};
   const at=e=>{const r=wheel.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1;
     hu=(Math.atan2(y,x)*180/Math.PI+360)%360;sa=Math.min(1,Math.hypot(x,y));if(va<.12)va=1;change()};
@@ -437,8 +467,11 @@ function profilePage(){const p=S.profile;return pg('home-l',true,title('About me
   h('div',{class:'field'},h('label',{},'Tel.'),bound('input',p,'tel',{'aria-label':'Tel',name:'tel',type:'tel',autocomplete:'off'})),
   h('h3',{},'Others'),bound('textarea',p,'others',{'aria-label':'Others',class:'ruled',style:'flex:1;min-height:0'}))}
 function visionPage(){return pg('home-r',true,title('Vision board',h('button',{class:'soft',onclick:()=>{
-    if(S.vision.length<8){S.vision.push({});S.vision.push({});save();render()}else toast('ใส่ได้สูงสุด 8 รูป')}},icon('plus'),'เพิ่ม')),
-  h('div',{class:'vision'},S.vision.map(v=>h('figure',{},photo(v,'img','ใส่รูป'),bound('input',v,'cap',{placeholder:'เป้าหมาย…','aria-label':'ชื่อเป้าหมาย'})))))}
+    if(S.vision.length<8){S.vision.push({});save();render()}else toast('ใส่ได้สูงสุด 8 รูป')}},icon('plus'),'เพิ่ม')),
+  h('div',{class:'vision'},S.vision.map((v,i)=>{const frame=photo(v,'img','ใส่รูป');
+    const drop=()=>{S.vision.splice(i,1);save();closeSheet()};
+    if(!isImg(v.img)&&S.vision.length>1)frame.append(h('button',{class:'x drop','aria-label':'ลบช่องนี้',title:'ลบช่องนี้',onclick:()=>v.cap?ask('ลบช่องนี้และข้อความใต้รูป?',drop):drop()},'×'));
+    return h('figure',{},frame,bound('input',v,'cap',{placeholder:'เป้าหมาย…','aria-label':'ชื่อเป้าหมาย'}))})))}
 
 function yearPage(months,side){return pg('y-'+S.year+'-'+side,true,title(String(S.year)),
   h('div',{class:'ygrid'},months.map(m=>h('div',{class:'ycell'},
@@ -584,10 +617,59 @@ function indexOfMonth(sec,m){if(sec==='month')return m*2;if(sec==='kake')return 
   if(sec==='week'){const t=new Date(S.year,m,1),w=weekStarts();let j=0;w.forEach((d,i)=>{if(d<=t)j=i});return j*2}return 0}
 const SEQ=Object.keys(SECS);
 
+/* ---------- pictures stuck on a page: drag to move, corner to resize, top knob to turn ---------- */
+function picLayer(pid){const layer=h('div',{class:'pics'});
+  for(const it of S.pics[pid]||[]){if(!isImg(it.src))continue;
+    const el=h('div',{class:'pic'},h('img',{src:it.src,alt:'รูปที่แปะ',width:Math.round(it.w),height:Math.round(it.h),draggable:false}),
+      h('button',{class:'del','aria-label':'ลบรูปที่แปะ'},'×'),h('button',{class:'turn','aria-label':'หมุนรูป'},'⟳'),h('button',{class:'size','aria-label':'ย่อหรือขยายรูป'},'⤡'));
+    placePic(el,it);bindPic(el,it,pid);layer.append(el)}
+  return layer}
+function placePic(el,it){el.style.cssText=`left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;transform:rotate(${it.r||0}deg)`}
+function refreshPics(pid){const old=document.querySelector(`#book .page[data-pid="${pid}"] .pics`);if(old)old.replaceWith(picLayer(pid))}
+const unpick=except=>document.querySelectorAll('.pic.on').forEach(e=>e!==except&&e.classList.remove('on'));
+function removePic(pid,it){const list=S.pics[pid]||[],i=list.indexOf(it);if(i<0)return;list.splice(i,1);undoStack.push({t:'pic',id:pid,s:it,i});save();refreshPics(pid);toast('ลบรูปแล้ว กดย้อนกลับ (Ctrl+Z) เพื่อเอาคืน')}
+function bindPic(el,it,pid){let d=null;
+  const page=()=>el.closest('.page').getBoundingClientRect();
+  const pos=e=>{const r=page();return{x:(e.clientX-r.left)/r.width*PW,y:(e.clientY-r.top)/r.height*PH}};
+  el.onpointerdown=e=>{e.preventDefault();unpick(el);el.classList.add('on');
+    if(e.target.classList.contains('del')){removePic(pid,it);return}
+    const q=pos(e),cx=it.x+it.w/2,cy=it.y+it.h/2;
+    d={id:e.pointerId,mode:e.target.classList.contains('size')?'size':e.target.classList.contains('turn')?'turn':'move',q,cx,cy,x:it.x,y:it.y,w:it.w,h:it.h,r:it.r||0,
+      far:Math.hypot(q.x-cx,q.y-cy)||1,ang:Math.atan2(q.y-cy,q.x-cx),last:e};
+    try{el.setPointerCapture(e.pointerId)}catch(_){}};
+  el.onpointermove=e=>{if(!d||e.pointerId!==d.id||pinch)return;d.last=e;const q=pos(e);
+    if(d.mode==='move'){it.x=d.x+q.x-d.q.x;it.y=d.y+q.y-d.q.y}
+    else if(d.mode==='size'){const k=Math.max(40/Math.max(d.w,d.h),Math.min(900/Math.max(d.w,d.h),Math.hypot(q.x-d.cx,q.y-d.cy)/d.far));it.w=d.w*k;it.h=d.h*k;it.x=d.cx-it.w/2;it.y=d.cy-it.h/2}
+    else{let r=d.r+(Math.atan2(q.y-d.cy,q.x-d.cx)-d.ang)*180/Math.PI;const near=Math.round(r/90)*90;it.r=Math.abs(r-near)<4?near:r}
+    placePic(el,it)};
+  el.onpointerup=el.onpointercancel=e=>{if(!d||e.pointerId!==d.id)return;const mode=d.mode;d=null;
+    /* dropped on the facing page: the picture moves there */
+    const other=mode==='move'&&[...document.querySelectorAll('#book>.page[data-pid]')].find(pg=>{const r=pg.getBoundingClientRect();return pg.dataset.pid!==pid&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom});
+    if(other){const from=page(),to=other.getBoundingClientRect(),list=S.pics[pid];list.splice(list.indexOf(it),1);
+      it.x+=(from.left-to.left)/to.width*PW;(S.pics[other.dataset.pid]||(S.pics[other.dataset.pid]=[])).push(it);refreshPics(pid);refreshPics(other.dataset.pid);const moved=document.querySelectorAll(`#book .page[data-pid="${other.dataset.pid}"] .pic`);moved.length&&moved[moved.length-1].classList.add('on')}
+    /* never let a picture get lost outside the paper */
+    it.x=Math.max(30-it.w,Math.min(PW-30,it.x));it.y=Math.max(30-it.h,Math.min(PH-30,it.y));placePic(el,it);save()}}
+function stickImage(file){if(!file||!/^image\//.test(file.type))return;
+  const page=S.ui.closed?null:document.querySelector('#book>.page[data-pid]');if(!page){toast('เปิดเล่มไปหน้าที่ต้องการก่อน แล้วค่อยแปะรูป');return}
+  const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=h('canvas',{width:Math.round(im.width*k),height:Math.round(im.height*k)});
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+    /* png/webp keep their see-through background (stickers) */
+    const src=/png|webp|gif|svg/.test(file.type)?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.85);
+    const f=Math.min(1,280/Math.max(c.width,c.height)),w=c.width*f,hh=c.height*f,pid=page.dataset.pid,list=S.pics[pid]||(S.pics[pid]=[]);
+    list.push({src,x:(PW-w)/2+list.length%5*18,y:(PH-hh)/2+list.length%5*18,w,h:hh,r:0});
+    if(S.ui.mode==='write'){S.ui.mode='type';chrome()}
+    save();refreshPics(pid);const all=document.querySelectorAll(`#book .page[data-pid="${pid}"] .pic`);all.length&&all[all.length-1].classList.add('on');
+    toast('ลากเพื่อย้าย ดึง ⤡ เพื่อย่อขยาย')};
+  im.onerror=()=>alert('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG');im.src=url}
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData?e.clipboardData.files:[])].find(f=>/^image\//.test(f.type));if(f){e.preventDefault();stickImage(f)}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();[...e.dataTransfer.files].forEach(stickImage)});
+
 /* ---------- rendering ---------- */
 let scale=1,two=true,flipping=false;
 function makePage(sec,i,side){const def=pagesOf(sec)[i]();const el=h('div',{class:'page '+side},h('div',{class:'body'},def.kids));
-  el.dataset.pid=def.id;if(def.ink){const c=h('canvas',{class:'ink',width:PW*2,height:PH*2});el.append(c);drawInk(c,def.id);bindInk(c,def.id)}return el}
+  el.dataset.pid=def.id;el.append(picLayer(def.id));if(def.ink){const c=h('canvas',{class:'ink',width:PW*2,height:PH*2});el.append(c);drawInk(c,def.id);bindInk(c,def.id)}return el}
 function layout(){const st=$('#stage'),phone=innerWidth<=600,sw=st.clientWidth,sh=st.clientHeight-(phone?106:0);
   two=sw>=700&&sw/sh>1.05;const need=two&&!S.ui.closed?PW*2:PW;
   scale=Math.max(.2,Math.min((phone?sw-36:sw-190)/need,(sh-40)/PH,1.2));return need}
@@ -608,7 +690,7 @@ function skin(){const c=S.cover,l=S.look,el=document.documentElement,root=el.sty
     .map(([pos,r,mix])=>{const [col,p]=mix.split(' ');return `radial-gradient(circle ${r}vmax at ${pos},color-mix(in srgb,${col} ${p},${bg}) 0 49%,transparent 50%)`}).join(',');
   document.querySelector('meta[name=theme-color]').content=dark?'#101116':bg}
 function chrome(){const u=S.ui;skin();
-  document.body.className='mode-'+u.mode;
+  document.body.className='mode-'+u.mode+(view.z>1?' zoomed':'');
   $('#tabs').replaceChildren(...SEQ.map(k=>{const on=!u.closed&&u.sec===k;return h('button',{class:on?'on':'','aria-current':on?'page':'false',onclick:()=>go(k)},icon(k),h('span',{},SECS[k]))}));
   const cur=u.closed?-1:monthOfIndex(u.sec,u.i);
   $('#months').replaceChildren(...MON.map((t,m)=>h('button',{class:m===cur?'on':'','aria-label':MONTH[m],onclick:()=>goMonth(m)},t)));
@@ -669,14 +751,33 @@ function goMonth(m){const u=S.ui;u.lastMonth=m;
 
 /* ---------- ink ---------- */
 let undoStack=[],penSeen=false;
-function stroke(ctx,s){ctx.strokeStyle=ctx.fillStyle=s.c===PENS[0]&&isDark()?'#e9e7e3':s.c;ctx.lineWidth=s.w;ctx.lineCap=ctx.lineJoin='round';const p=s.p;
-  if(p.length===2){ctx.beginPath();ctx.arc(p[0],p[1],s.w/2,0,7);ctx.fill();return}
-  ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length-2;i+=2)ctx.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
-  ctx.lineTo(p[p.length-2],p[p.length-1]);ctx.stroke()}
+/* three tools, each remembers its own colour, width (page px) and opacity */
+const TOOLS={ball:{n:'ลูกลื่น',c:'#2e2a26',w:2,a:1,min:.3,max:8,step:.1},
+  pencil:{n:'ดินสอ',c:'#4a4742',w:2.6,a:.85,min:.5,max:14,step:.1},
+  hi:{n:'ไฮไลต์',c:'#ffe135',w:18,a:.4,min:4,max:60,step:.5}};
+function brush(k){const u=S.ui,d=TOOLS[k];u.tools=u.tools||{};const b=u.tools[k]=u.tools[k]||{c:d.c,w:d.w,a:d.a};
+  b.c=hexOr(b.c,d.c);b.w=Math.max(d.min,Math.min(d.max,+b.w||d.w));b.a=Math.max(.05,Math.min(1,+b.a||d.a));return b}
+const tool=()=>TOOLS[S.ui.tool]?S.ui.tool:'ball';
+const inkColour=c=>c===PENS[0]&&isDark()?'#e9e7e3':c;
+/* pencil lead: a small tile of uneven specks in the chosen colour */
+const grains=new Map();
+function grain_(ctx,col){let tile=grains.get(col);if(!tile){tile=h('canvas',{width:64,height:64});const x=tile.getContext('2d'),img=x.createImageData(64,64),n=parseInt(col.slice(1),16);let r=12345;
+    for(let i=0;i<img.data.length;i+=4){r=(r*48271)%2147483647;const v=r/2147483647;img.data.set([n>>16,n>>8&255,n&255,v<.14?20:Math.round(110+v*145)],i)}
+    x.putImageData(img,0,0);grains.set(col,tile)}
+  const pat=ctx.createPattern(tile,'repeat');pat.setTransform&&pat.setTransform(new DOMMatrix().scale(.5));return pat}
+function stroke(ctx,s){const col=inkColour(s.c),p=s.p;ctx.save();
+  ctx.globalAlpha=s.a==null?1:s.a;ctx.strokeStyle=ctx.fillStyle=s.t==='pencil'?grain_(ctx,col):col;
+  ctx.lineWidth=s.w;ctx.lineJoin='round';ctx.lineCap=s.t==='hi'?'butt':'round';
+  if(p.length===2){ctx.beginPath();s.t==='hi'?ctx.rect(p[0]-s.w/4,p[1]-s.w/2,s.w/2,s.w):ctx.arc(p[0],p[1],s.w/2,0,7);ctx.fill()}
+  else{ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length-2;i+=2)ctx.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
+    ctx.lineTo(p[p.length-2],p[p.length-1]);ctx.stroke()}
+  ctx.restore()}
 function drawInk(c,id){const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,PW,PH);for(const s of S.ink[id]||[])stroke(x,s)}
 /* the one stroke (or erase) being drawn right now */
 let active=null;
-function endStroke(keep){const a=active;if(!a)return;active=null;
+/* the whole stroke is repainted over a copy of the page, so see-through ink does not build up in dots */
+function paint(a){a.raf=0;if(active!==a||!a.cur)return;const x=a.c.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,a.c.width,a.c.height);x.drawImage(a.base,0,0);x.restore();stroke(x,a.cur)}
+function endStroke(keep){const a=active;if(!a)return;active=null;cancelAnimationFrame(a.raf);
   if(a.cur){if(keep){(S.ink[a.id]||(S.ink[a.id]=[])).push(a.cur);undoStack.push({t:'add',id:a.id,s:a.cur});save()}drawInk(a.c,a.id)}}
 function bindInk(c,id){
   const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*PW*10)/10,Math.round((e.clientY-r.top)/r.height*PH*10)/10]};
@@ -688,64 +789,102 @@ function bindInk(c,id){
     if(type==='pen')penSeen=true;else if(type==='touch'&&(penSeen||active))return;
     /* a pencil always wins: drop a resting palm, and close any stroke whose "lift" never arrived */
     if(active)endStroke(active.type!=='touch');
-    e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(_){}
-    active={c,id,pid:e.pointerId,type,cur:null};
+    closePens();e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(_){}
+    active={c,id,pid:e.pointerId,type,cur:null,raf:0};
     if(S.ui.erase){erase(at(e));return}
-    active.cur={c:S.ui.pen,w:S.ui.size,p:at(e)};stroke(c.getContext('2d'),active.cur)};
+    const k=tool(),b=brush(k);active.cur={t:k,c:b.c,w:b.w,a:b.a,p:at(e)};
+    active.base=h('canvas',{width:c.width,height:c.height});active.base.getContext('2d').drawImage(c,0,0);stroke(c.getContext('2d'),active.cur)};
   c.onpointermove=e=>{if(!active||active.c!==c||e.pointerId!==active.pid)return;
     /* take every sample the pencil recorded, not only one per frame */
     const list=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];
     for(const ev of list.length?list:[e]){const q=at(ev);if(S.ui.erase){erase(q);continue}const cur=active.cur;if(!cur)return;
-      const n=cur.p.length;if(Math.hypot(q[0]-cur.p[n-2],q[1]-cur.p[n-1])<.8)continue;cur.p.push(...q);
-      stroke(c.getContext('2d'),{c:cur.c,w:cur.w,p:cur.p.slice(-4)})}};
+      const n=cur.p.length;if(Math.hypot(q[0]-cur.p[n-2],q[1]-cur.p[n-1])<.8)continue;cur.p.push(...q)}
+    if(active.cur&&!active.raf){const a=active;a.raf=requestAnimationFrame(()=>paint(a))}};
   c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active&&active.c===c&&e.pointerId===active.pid)endStroke(true)};
   /* stops iPad Scribble and text-selection from swallowing quick pencil strokes */
   for(const t of ['touchstart','touchmove'])c.addEventListener(t,e=>{if(S.ui.mode==='write')e.preventDefault()},{passive:false})}
 
 /* ---------- zoom: pinch with two fingers (any mode), Ctrl + wheel on a computer ---------- */
-const view={z:1,x:0,y:0},touches=new Map();
+const view={z:1,x:0,y:0};
 let pinch=null,pan=null;
 function centre(){const r=$('#bookbox').getBoundingClientRect();return{x:r.left+r.width/2-view.x,y:r.top+r.height/2-view.y,w:r.width/view.z,h:r.height/view.z}}
 function applyView(){const box=$('#bookbox'),c=centre();view.z=Math.max(1,Math.min(4,view.z));
   const mx=(c.w*view.z-c.w)/2+(view.z>1?40:0),my=(c.h*view.z-c.h)/2+(view.z>1?40:0);
   view.x=Math.max(-mx,Math.min(mx,view.x));view.y=Math.max(-my,Math.min(my,view.y));
   box.style.transform=view.z>1?`translate(${view.x}px,${view.y}px) scale(${view.z})`:'';
-  $('#stage').classList.toggle('zoomed',view.z>1);const b=$('#unzoom');b.hidden=view.z<=1;b.textContent=Math.round(view.z*100)+'% · พอดีจอ'}
+  $('#stage').classList.toggle('zoomed',view.z>1);document.body.classList.toggle('zoomed',view.z>1);const b=$('#unzoom');b.hidden=view.z<=1;b.textContent=Math.round(view.z*100)+'% · พอดีจอ'}
 function zoomReset(){view.z=1;view.x=view.y=0;applyView()}
 function zoomAt(z,px,py,from){const c=centre(),f=from||{z:view.z,x:view.x,y:view.y,px,py};
   const qx=(f.px-c.x-f.x)/f.z,qy=(f.py-c.y-f.y)/f.z;view.z=Math.max(1,Math.min(4,z));view.x=px-c.x-view.z*qx;view.y=py-c.y-view.z*qy;
   if(view.z===1)view.x=view.y=0;applyView()}
-const two_=()=>{const [a,b]=[...touches.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,px:(a.x+b.x)/2,py:(a.y+b.y)/2}};
-$('#stage').addEventListener('pointerdown',e=>{if(e.target.closest('#penbar,#months,#unzoom'))return;
-  if(e.pointerType==='pen'){pinch=null;touches.clear();return}
-  if(e.pointerType==='touch'){if(active&&active.type==='pen')return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(touches.size===2){endStroke(false);sx=null;pan=null;const t=two_();pinch={d:t.d,z:view.z,x:view.x,y:view.y,px:t.px,py:t.py};return}}
+let firstTouch=0;
+const fingers=e=>[...e.touches].filter(t=>t.touchType!=='stylus');
+const span=([a,b])=>({d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,px:(a.clientX+b.clientX)/2,py:(a.clientY+b.clientY)/2});
+const inPanel=t=>t.closest&&t.closest('#penbar,#penpop,#months,#unzoom');
+/* zoom only when two fingers land together and then really move: a resting palm or a single finger never zooms */
+$('#stage').addEventListener('touchstart',e=>{if(inPanel(e.target))return;const f=fingers(e);
+  if(f.length===e.changedTouches.length)firstTouch=e.timeStamp; /* none was resting before */
+  if(f.length===1){pinch=null;return}
+  if(f.length!==2||(active&&active.type==='pen')||e.timeStamp-firstTouch>350){pinch=null;return}
+  endStroke(false);sx=null;pan=null;const t=span(f);pinch={d:t.d,px:t.px,py:t.py,z:view.z,x:view.x,y:view.y,on:false}},{passive:true});
+$('#stage').addEventListener('touchmove',e=>{const f=fingers(e);if(!pinch||f.length!==2)return;e.preventDefault();const t=span(f);
+  if(!pinch.on&&Math.abs(t.d-pinch.d)<24&&Math.hypot(t.px-pinch.px,t.py-pinch.py)<24)return;pinch.on=true;zoomAt(pinch.z*t.d/pinch.d,t.px,t.py,pinch)},{passive:false});
+for(const type of ['touchend','touchcancel'])$('#stage').addEventListener(type,e=>{if(fingers(e).length<2&&pinch){pinch=null;sx=null;if(view.z<1.06)zoomReset()}});
+$('#stage').addEventListener('pointerdown',e=>{if(inPanel(e.target))return;
   const writing=S.ui.mode==='write';
   if(writing&&!e.target.closest('canvas.ink,button,input,textarea')&&e.target.closest('.page')&&!e.target.closest('.page').querySelector('canvas.ink'))toast('หน้านี้เขียนด้วยปากกาไม่ได้ ใช้โหมดพิมพ์แทน');
-  if(view.z>1&&!writing&&!e.target.closest('input,textarea,button,.items,svg.edit'))pan={id:e.pointerId,px:e.clientX,py:e.clientY}},true);
-addEventListener('pointermove',e=>{if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pinch){if(touches.size===2){const t=two_();zoomAt(pinch.z*t.d/pinch.d,t.px,t.py,pinch)}return}
-  if(pan&&pan.id===e.pointerId){view.x+=e.clientX-pan.px;view.y+=e.clientY-pan.py;pan.px=e.clientX;pan.py=e.clientY;applyView()}});
-for(const t of ['pointerup','pointercancel'])addEventListener(t,e=>{touches.delete(e.pointerId);if(pan&&pan.id===e.pointerId)pan=null;
-  if(pinch&&touches.size<2){pinch=null;sx=null;if(view.z<1.06)zoomReset()}});
-$('#stage').addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoomAt(view.z*Math.exp(-e.deltaY*.01),e.clientX,e.clientY)}
+  if(view.z>1&&!writing&&!e.target.closest('input,textarea,button,.items,svg.edit,.pic'))pan={id:e.pointerId,px:e.clientX,py:e.clientY}},true);
+addEventListener('pointermove',e=>{if(pan&&!pinch&&pan.id===e.pointerId){view.x+=e.clientX-pan.px;view.y+=e.clientY-pan.py;pan.px=e.clientX;pan.py=e.clientY;applyView()}});
+for(const t of ['pointerup','pointercancel'])addEventListener(t,e=>{if(pan&&pan.id===e.pointerId)pan=null});
+$('#stage').addEventListener('wheel',e=>{if(inPanel(e.target))return;if(e.ctrlKey){e.preventDefault();zoomAt(view.z*Math.exp(-e.deltaY*.01),e.clientX,e.clientY)}
   else if(view.z>1&&!e.target.closest('.items,textarea')){e.preventDefault();view.x-=e.deltaX;view.y-=e.deltaY;applyView()}},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault()); /* Safari's own page zoom */
 $('#unzoom').onclick=zoomReset;
 /* iPad ignores the CSS for long presses now and then, so block the gesture itself too */
-const typable=t=>t.closest&&t.closest('input,textarea');
-document.addEventListener('selectstart',e=>{if(!(S.ui.mode!=='write'&&typable(e.target.parentElement||e.target)))e.preventDefault()});
+const typable=t=>t.closest&&t.closest('input,textarea,#penpop');
+document.addEventListener('selectstart',e=>{const t=e.target.parentElement||e.target;if(!typable(t)||(S.ui.mode==='write'&&!t.closest('#penpop')))e.preventDefault()});
 document.addEventListener('contextmenu',e=>{if(!typable(e.target))e.preventDefault()});
-$('#stage').addEventListener('touchstart',e=>{if(S.ui.mode==='write'&&!e.target.closest('button,input,textarea'))e.preventDefault()},{passive:false});
+$('#stage').addEventListener('touchstart',e=>{if(S.ui.mode==='write'&&!e.target.closest('button,input,textarea,#penpop'))e.preventDefault()},{passive:false});
 
-function undo(){const a=undoStack.pop();if(!a){toast('ไม่มีอะไรให้ย้อน');return}const list=S.ink[a.id]||(S.ink[a.id]=[]);
+function undo(){const a=undoStack.pop();if(!a){toast('ไม่มีอะไรให้ย้อน');return}
+  if(a.t==='pic'){(S.pics[a.id]||(S.pics[a.id]=[])).splice(a.i,0,a.s);save();refreshPics(a.id);return}const list=S.ink[a.id]||(S.ink[a.id]=[]);
   if(a.t==='add'){const i=list.indexOf(a.s);if(i>-1)list.splice(i,1)}else list.splice(a.i,0,a.s);
   const c=document.querySelector(`.page[data-pid="${a.id}"] canvas`);if(c)drawInk(c,a.id);else toast('ย้อนเส้นในหน้าอื่นแล้ว');save()}
-function penBar(){const u=S.ui,names=['ดำ','แดง','น้ำเงิน','เขียว','เหลือง'],set=()=>{save();penBar()};$('#penbar').replaceChildren(
-  ...PENS.map((c,i)=>h('button',{class:'pen'+(!u.erase&&u.pen===c?' on':''),style:'--c:'+(i===0&&isDark()?'#e9e7e3':c),'aria-label':'ปากกาสี'+names[i],onclick:()=>{u.pen=c;u.erase=false;set()}})),
-  h('button',{'aria-label':'ขนาดเส้น',title:'ขนาดเส้น',onclick:()=>{u.size=u.size===2.5?5:u.size===5?1.5:2.5;set()}},u.size===1.5?'บาง':u.size===5?'หนา':'กลาง'),
-  h('button',{class:u.erase?'on':'','aria-label':'ยางลบ',title:'ยางลบ',onclick:()=>{u.erase=!u.erase;set()}},icon('erase')),
-  h('button',{'aria-label':'ย้อนกลับ',title:'ย้อนกลับ',onclick:undo},icon('undo')))}
+let penOpen=false,penWheel=false;
+function closePens(){if(penOpen){penOpen=false;penPanel()}}
+function penBar(){const u=S.ui,k=tool(),b=brush(k);
+  $('#penbar').replaceChildren(
+    ...Object.entries(TOOLS).map(([key,t])=>h('button',{class:!u.erase&&k===key?'on':'','aria-label':t.n,title:t.n,'aria-pressed':!u.erase&&k===key,
+      onclick:()=>{if(!u.erase&&k===key)penOpen=!penOpen;else{u.tool=key;u.erase=false}save();penBar()}},icon(key))),
+    h('button',{class:'pen'+(penOpen?' on':''),style:'--c:'+inkColour(b.c),'aria-label':'สี ขนาด และความโปร่งใส',title:'สี ขนาด ความโปร่งใส','aria-expanded':penOpen,onclick:()=>{u.erase=false;penOpen=!penOpen;save();penBar()}}),
+    h('button',{class:u.erase?'on':'','aria-label':'ยางลบ',title:'ยางลบ',onclick:()=>{u.erase=!u.erase;penOpen=false;save();penBar()}},icon('erase')),
+    h('button',{'aria-label':'ย้อนกลับ',title:'ย้อนกลับ',onclick:undo},icon('undo')));
+  penPanel()}
+function penPanel(){const box=$('#penpop'),open=penOpen&&S.ui.mode==='write'&&!S.ui.erase;box.hidden=!open;
+  /* leave an open colour wheel alone while it is being dragged */
+  if(!open){box.replaceChildren();return}
+  const k=tool(),t=TOOLS[k],b=brush(k);
+  const show=h('canvas',{width:440,height:120,class:'sample','aria-hidden':'true'});
+  const sample=()=>{const x=show.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,220,60);const pts=[];for(let i=0;i<=40;i++)pts.push(20+i*4.5,30+Math.sin(i/6.4)*14);
+    stroke(x,{t:k,c:b.c,w:b.w,a:b.a,p:pts})};
+  const sizeOut=h('b'),alphaOut=h('b');
+  const size=h('input',{type:'range',min:t.min,max:t.max,step:t.step,'aria-label':'ขนาดเส้น (พิกเซล)'});
+  const alpha=h('input',{type:'range',min:5,max:100,step:1,'aria-label':'ความทึบของสี'});
+  const sync=()=>{size.value=b.w;alpha.value=Math.round(b.a*100);sizeOut.textContent=(+b.w).toFixed(1)+' px';alphaOut.textContent=Math.round(b.a*100)+'%';sample()};
+  const setW=v=>{b.w=Math.round(Math.max(t.min,Math.min(t.max,v))*10)/10;save();sync()};
+  size.oninput=()=>setW(+size.value);alpha.oninput=()=>{b.a=alpha.value/100;save();sync()};
+  const nudge=d=>h('button',{class:'soft','aria-label':d<0?'เล็กลง':'ใหญ่ขึ้น',onclick:()=>setW(+b.w+d*t.step)},d<0?'−':'＋');
+  const colours=[...new Set([...PENS,'#7c3aed','#e8590c','#ffe135','#7bf29a','#ff8fc7','#8fd3ff'])];
+  const dot=()=>{const d=$('#penbar .pen');if(d)d.style.setProperty('--c',inkColour(b.c))};
+  box.replaceChildren(h('div',{class:'row',style:'justify-content:space-between'},h('b',{},t.n),h('button',{class:'soft','aria-label':'ปิด',onclick:()=>{penOpen=false;penBar()}},'ปิด')),
+    show,
+    h('div',{class:'row lab'},h('span',{},'ขนาด'),sizeOut),h('div',{class:'row'},nudge(-1),size,nudge(1)),
+    h('div',{class:'row lab'},h('span',{},'ความทึบ'),alphaOut),alpha,
+    h('div',{class:'row lab'},h('span',{},'สี')),
+    h('div',{class:'opts'},colours.map(c=>h('button',{class:'sw'+(b.c===c?' on':''),style:'--c:'+inkColour(c),'aria-label':'สี '+c,onclick:()=>{b.c=c;save();penBar()}})),
+      h('button',{class:'sw rainbow'+(penWheel?' on':''),'aria-label':'วงล้อสี','aria-expanded':penWheel,onclick:()=>{penWheel=!penWheel;penPanel()}})),
+    ...(penWheel?[colorWheel(b.c,'สีปากกา',c=>{b.c=c;sample();dot()},()=>{},()=>{})]:[]));
+  sync()}
 
 /* ---------- popups ---------- */
 let toastT=0;
@@ -804,6 +943,10 @@ $('#imp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{
 for(const [id,n] of [['#prev','prev'],['#next','next'],['#gear','gear'],['#close','book']])$(id).append(icon(n));
 for(const b of document.querySelectorAll('[data-mode]'))b.append(icon(b.dataset.mode));
 $('#today').append(icon('plus'),h('span',{},'บันทึก'));
+$('#addpic').append(icon('image'));
+$('#addpic').onclick=()=>{if(S.ui.closed){toast('เปิดเล่มไปหน้าที่ต้องการก่อน แล้วค่อยแปะรูป');return}$('#stick').value='';$('#stick').click()};
+$('#stick').onchange=e=>[...e.target.files].forEach(stickImage);
+$('#stage').addEventListener('pointerdown',e=>{if(!e.target.closest('.pic'))unpick()},true);
 $('#theme').onclick=()=>{S.look.theme=isDark()?'light':'dark';save();render()};
 darkMQ.addEventListener('change',()=>S.look.theme==='auto'&&render());
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#gear').onclick=settings;
@@ -816,7 +959,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classList.contain
   if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.code==='KeyZ'){e.preventDefault();undo();return}
   if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
 let sx=null,sy=0;
-$('#stage').addEventListener('pointerdown',e=>{sx=null;if(S.ui.mode==='write'||e.target.closest('input,textarea,.items,#months,#penbar')||(view.z>1||pinch||(visualViewport&&visualViewport.scale>1.01)))return;sx=e.clientX;sy=e.clientY});
+$('#stage').addEventListener('pointerdown',e=>{sx=null;if(S.ui.mode==='write'||e.target.closest('input,textarea,.items,#months,#penbar,#penpop,.pic')||(view.z>1||pinch||(visualViewport&&visualViewport.scale>1.01)))return;sx=e.clientX;sy=e.clientY});
 addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)step(dx<0?1:-1)});
 let lastW=innerWidth,rz=0;
 addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const typing=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
