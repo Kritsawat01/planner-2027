@@ -92,6 +92,7 @@ textarea{resize:none;line-height:24px}
 input:focus,textarea:focus{background-color:color-mix(in srgb,var(--accent) 10%,transparent)}
 .ruled{background-image:repeating-linear-gradient(transparent 0 22.5px,var(--line) 22.5px 24px);background-attachment:local}
 canvas.ink{position:absolute;inset:0;width:560px;height:780px;pointer-events:none;z-index:5}
+canvas.under{position:absolute;inset:0;width:560px;height:780px;pointer-events:none}
 .mode-write canvas.ink{pointer-events:auto;touch-action:none;cursor:crosshair}
 .mode-hand .page .body *{pointer-events:none}
 .mode-hand .page .body :is(.tbtn,.tbtn *,svg.edit,svg.edit *,.photo button,.photo button *){pointer-events:auto}
@@ -669,7 +670,7 @@ addEventListener('drop',e=>{e.preventDefault();[...e.dataTransfer.files].forEach
 /* ---------- rendering ---------- */
 let scale=1,two=true,flipping=false;
 function makePage(sec,i,side){const def=pagesOf(sec)[i]();const el=h('div',{class:'page '+side},h('div',{class:'body'},def.kids));
-  el.dataset.pid=def.id;el.append(picLayer(def.id));if(def.ink){const c=h('canvas',{class:'ink',width:PW*2,height:PH*2});el.append(c);drawInk(c,def.id);bindInk(c,def.id)}return el}
+  el.dataset.pid=def.id;el.append(picLayer(def.id));if(def.ink){const c=h('canvas',{class:'ink',width:PW*2,height:PH*2});el.prepend(h('canvas',{class:'under',width:PW*2,height:PH*2}));el.append(c);drawInk(c,def.id);bindInk(c,def.id)}return el}
 function layout(){const st=$('#stage'),phone=innerWidth<=600,sw=st.clientWidth,sh=st.clientHeight-(phone?106:0);
   two=sw>=700&&sw/sh>1.05;const need=two&&!S.ui.closed?PW*2:PW;
   scale=Math.max(.2,Math.min((phone?sw-36:sw-190)/need,(sh-40)/PH,1.2));return need}
@@ -752,11 +753,11 @@ function goMonth(m){const u=S.ui;u.lastMonth=m;
 /* ---------- ink ---------- */
 let undoStack=[],penSeen=false;
 /* three tools, each remembers its own colour, width (page px) and opacity */
-const TOOLS={ball:{n:'ลูกลื่น',c:'#2e2a26',w:2,a:1,min:.3,max:8,step:.1},
-  pencil:{n:'ดินสอ',c:'#4a4742',w:2.6,a:.85,min:.5,max:14,step:.1},
-  hi:{n:'ไฮไลต์',c:'#ffe135',w:18,a:.4,min:4,max:60,step:.5}};
-function brush(k){const u=S.ui,d=TOOLS[k];u.tools=u.tools||{};const b=u.tools[k]=u.tools[k]||{c:d.c,w:d.w,a:d.a};
-  b.c=hexOr(b.c,d.c);b.w=Math.max(d.min,Math.min(d.max,+b.w||d.w));b.a=Math.max(.05,Math.min(1,+b.a||d.a));return b}
+const TOOLS={ball:{n:'ลูกลื่น',c:'#2e2a26',w:2,a:1,s:0,min:.3,max:8,step:.1},
+  pencil:{n:'ดินสอ',c:'#4a4742',w:2.6,a:.85,s:0,min:.5,max:14,step:.1},
+  hi:{n:'ไฮไลต์',c:'#ffe135',w:18,a:.4,s:.6,min:4,max:60,step:.5}};
+function brush(k){const u=S.ui,d=TOOLS[k];u.tools=u.tools||{};const b=u.tools[k]=u.tools[k]||{c:d.c,w:d.w,a:d.a,s:d.s};
+  b.c=hexOr(b.c,d.c);b.w=Math.max(d.min,Math.min(d.max,+b.w||d.w));b.a=Math.max(.05,Math.min(1,+b.a||d.a));b.s=b.s==null?d.s:Math.max(0,Math.min(1,+b.s||0));return b}
 const tool=()=>TOOLS[S.ui.tool]?S.ui.tool:'ball';
 const inkColour=c=>c===PENS[0]&&isDark()?'#e9e7e3':c;
 /* pencil lead: a small tile of uneven specks in the chosen colour */
@@ -772,12 +773,16 @@ function stroke(ctx,s){const col=inkColour(s.c),p=s.p;ctx.save();
   else{ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length-2;i+=2)ctx.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
     ctx.lineTo(p[p.length-2],p[p.length-1]);ctx.stroke()}
   ctx.restore()}
-function drawInk(c,id){const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,PW,PH);for(const s of S.ink[id]||[])stroke(x,s)}
+const underOf=c=>c.parentElement.querySelector(':scope>canvas.under');
+function drawInk(c,id){const top=c.getContext('2d'),low=underOf(c).getContext('2d');for(const x of [top,low]){x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,PW,PH)}
+  for(const s of S.ink[id]||[])stroke(s.t==='hi'?low:top,s)}
 /* the one stroke (or erase) being drawn right now */
 let active=null;
 /* the whole stroke is repainted over a copy of the page, so see-through ink does not build up in dots */
-function paint(a){a.raf=0;if(active!==a||!a.cur)return;const x=a.c.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,a.c.width,a.c.height);x.drawImage(a.base,0,0);x.restore();stroke(x,a.cur)}
+function paint(a){a.raf=0;if(active!==a||!a.cur)return;const x=a.on.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,a.on.width,a.on.height);x.drawImage(a.base,0,0);x.restore();stroke(x,a.cur)}
 function endStroke(keep){const a=active;if(!a)return;active=null;cancelAnimationFrame(a.raf);
+  /* finish exactly where the pen lifted */
+  if(a.cur&&a.ease<1){const p=a.cur.p;if(Math.hypot(a.raw[0]-p[p.length-2],a.raw[1]-p[p.length-1])>.8)p.push(...a.raw)}
   if(a.cur){if(keep){(S.ink[a.id]||(S.ink[a.id]=[])).push(a.cur);undoStack.push({t:'add',id:a.id,s:a.cur});save()}drawInk(a.c,a.id)}}
 function bindInk(c,id){
   const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*PW*10)/10,Math.round((e.clientY-r.top)/r.height*PH*10)/10]};
@@ -793,12 +798,15 @@ function bindInk(c,id){
     active={c,id,pid:e.pointerId,type,cur:null,raf:0};
     if(S.ui.erase){erase(at(e));return}
     const k=tool(),b=brush(k);active.cur={t:k,c:b.c,w:b.w,a:b.a,p:at(e)};
-    active.base=h('canvas',{width:c.width,height:c.height});active.base.getContext('2d').drawImage(c,0,0);stroke(c.getContext('2d'),active.cur)};
+    /* the line trails the pen a little, which irons out hand shake */
+    active.ease=1-b.s*.82;active.tip=active.raw=active.cur.p.slice();
+    active.on=k==='hi'?underOf(c):c;active.base=h('canvas',{width:c.width,height:c.height});active.base.getContext('2d').drawImage(active.on,0,0);stroke(active.on.getContext('2d'),active.cur)};
   c.onpointermove=e=>{if(!active||active.c!==c||e.pointerId!==active.pid)return;
     /* take every sample the pencil recorded, not only one per frame */
     const list=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];
     for(const ev of list.length?list:[e]){const q=at(ev);if(S.ui.erase){erase(q);continue}const cur=active.cur;if(!cur)return;
-      const n=cur.p.length;if(Math.hypot(q[0]-cur.p[n-2],q[1]-cur.p[n-1])<.8)continue;cur.p.push(...q)}
+      active.raw=q;const tip=active.tip=[active.tip[0]+(q[0]-active.tip[0])*active.ease,active.tip[1]+(q[1]-active.tip[1])*active.ease];
+      const n=cur.p.length;if(Math.hypot(tip[0]-cur.p[n-2],tip[1]-cur.p[n-1])<(cur.t==='hi'?1.6:.8))continue;cur.p.push(Math.round(tip[0]*10)/10,Math.round(tip[1]*10)/10)}
     if(active.cur&&!active.raf){const a=active;a.raf=requestAnimationFrame(()=>paint(a))}};
   c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active&&active.c===c&&e.pointerId===active.pid)endStroke(true)};
   /* stops iPad Scribble and text-selection from swallowing quick pencil strokes */
@@ -849,7 +857,7 @@ $('#stage').addEventListener('touchstart',e=>{if(S.ui.mode==='write'&&!e.target.
 function undo(){const a=undoStack.pop();if(!a){toast('ไม่มีอะไรให้ย้อน');return}
   if(a.t==='pic'){(S.pics[a.id]||(S.pics[a.id]=[])).splice(a.i,0,a.s);save();refreshPics(a.id);return}const list=S.ink[a.id]||(S.ink[a.id]=[]);
   if(a.t==='add'){const i=list.indexOf(a.s);if(i>-1)list.splice(i,1)}else list.splice(a.i,0,a.s);
-  const c=document.querySelector(`.page[data-pid="${a.id}"] canvas`);if(c)drawInk(c,a.id);else toast('ย้อนเส้นในหน้าอื่นแล้ว');save()}
+  const c=document.querySelector(`.page[data-pid="${a.id}"] canvas.ink`);if(c)drawInk(c,a.id);else toast('ย้อนเส้นในหน้าอื่นแล้ว');save()}
 let penOpen=false,penWheel=false;
 function closePens(){if(penOpen){penOpen=false;penPanel()}}
 function penBar(){const u=S.ui,k=tool(),b=brush(k);
@@ -867,12 +875,13 @@ function penPanel(){const box=$('#penpop'),open=penOpen&&S.ui.mode==='write'&&!S
   const show=h('canvas',{width:440,height:120,class:'sample','aria-hidden':'true'});
   const sample=()=>{const x=show.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,220,60);const pts=[];for(let i=0;i<=40;i++)pts.push(20+i*4.5,30+Math.sin(i/6.4)*14);
     stroke(x,{t:k,c:b.c,w:b.w,a:b.a,p:pts})};
-  const sizeOut=h('b'),alphaOut=h('b');
+  const sizeOut=h('b'),alphaOut=h('b'),steadyOut=h('b');
+  const steady=h('input',{type:'range',min:0,max:100,step:5,'aria-label':'กันมือสั่น'});
   const size=h('input',{type:'range',min:t.min,max:t.max,step:t.step,'aria-label':'ขนาดเส้น (พิกเซล)'});
   const alpha=h('input',{type:'range',min:5,max:100,step:1,'aria-label':'ความทึบของสี'});
-  const sync=()=>{size.value=b.w;alpha.value=Math.round(b.a*100);sizeOut.textContent=(+b.w).toFixed(1)+' px';alphaOut.textContent=Math.round(b.a*100)+'%';sample()};
+  const sync=()=>{size.value=b.w;alpha.value=Math.round(b.a*100);sizeOut.textContent=(+b.w).toFixed(1)+' px';alphaOut.textContent=Math.round(b.a*100)+'%';steady.value=Math.round(b.s*100);steadyOut.textContent=Math.round(b.s*100)+'%';sample()};
   const setW=v=>{b.w=Math.round(Math.max(t.min,Math.min(t.max,v))*10)/10;save();sync()};
-  size.oninput=()=>setW(+size.value);alpha.oninput=()=>{b.a=alpha.value/100;save();sync()};
+  size.oninput=()=>setW(+size.value);alpha.oninput=()=>{b.a=alpha.value/100;save();sync()};steady.oninput=()=>{b.s=steady.value/100;save();sync()};
   const nudge=d=>h('button',{class:'soft','aria-label':d<0?'เล็กลง':'ใหญ่ขึ้น',onclick:()=>setW(+b.w+d*t.step)},d<0?'−':'＋');
   const colours=[...new Set([...PENS,'#7c3aed','#e8590c','#ffe135','#7bf29a','#ff8fc7','#8fd3ff'])];
   const dot=()=>{const d=$('#penbar .pen');if(d)d.style.setProperty('--c',inkColour(b.c))};
@@ -880,6 +889,7 @@ function penPanel(){const box=$('#penpop'),open=penOpen&&S.ui.mode==='write'&&!S
     show,
     h('div',{class:'row lab'},h('span',{},'ขนาด'),sizeOut),h('div',{class:'row'},nudge(-1),size,nudge(1)),
     h('div',{class:'row lab'},h('span',{},'ความทึบ'),alphaOut),alpha,
+    h('div',{class:'row lab'},h('span',{},'กันมือสั่น'),steadyOut),steady,
     h('div',{class:'row lab'},h('span',{},'สี')),
     h('div',{class:'opts'},colours.map(c=>h('button',{class:'sw'+(b.c===c?' on':''),style:'--c:'+inkColour(c),'aria-label':'สี '+c,onclick:()=>{b.c=c;save();penBar()}})),
       h('button',{class:'sw rainbow'+(penWheel?' on':''),'aria-label':'วงล้อสี','aria-expanded':penWheel,onclick:()=>{penWheel=!penWheel;penPanel()}})),
