@@ -45,7 +45,9 @@ header .grow{flex:1}
 #months,#unzoom{position:relative;z-index:9}
 #unzoom{position:absolute;right:12px;bottom:6px;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700}
 #unzoom[hidden]{display:none}
-body.mode-write{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* a resting finger or palm must never select the page; only text boxes can be selected */
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body:not(.mode-write) :is(input,textarea){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 footer{flex:none;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 8px max(10px,env(safe-area-inset-bottom))}
 #tabs,.tools{display:flex;align-items:center;gap:2px;padding:5px;border-radius:22px;max-width:100%}
 #tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;width:62px;padding:5px 0 4px;border-radius:17px;font-size:11px;font-weight:600;color:var(--mute)}
@@ -730,6 +732,11 @@ $('#stage').addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoomAt
   else if(view.z>1&&!e.target.closest('.items,textarea')){e.preventDefault();view.x-=e.deltaX;view.y-=e.deltaY;applyView()}},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault()); /* Safari's own page zoom */
 $('#unzoom').onclick=zoomReset;
+/* iPad ignores the CSS for long presses now and then, so block the gesture itself too */
+const typable=t=>t.closest&&t.closest('input,textarea');
+document.addEventListener('selectstart',e=>{if(!(S.ui.mode!=='write'&&typable(e.target.parentElement||e.target)))e.preventDefault()});
+document.addEventListener('contextmenu',e=>{if(!typable(e.target))e.preventDefault()});
+$('#stage').addEventListener('touchstart',e=>{if(S.ui.mode==='write'&&!e.target.closest('button,input,textarea'))e.preventDefault()},{passive:false});
 
 function undo(){const a=undoStack.pop();if(!a){toast('ไม่มีอะไรให้ย้อน');return}const list=S.ink[a.id]||(S.ink[a.id]=[]);
   if(a.t==='add'){const i=list.indexOf(a.s);if(i>-1)list.splice(i,1)}else list.splice(a.i,0,a.s);
@@ -802,7 +809,7 @@ darkMQ.addEventListener('change',()=>S.look.theme==='auto'&&render());
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#gear').onclick=settings;
 $('#today').onclick=()=>{const now=new Date();openTrack(now.getFullYear()===S.year?iso(now):S.year+'-'+pad((S.ui.lastMonth||0)+1)+'-01')};
 $('#close').onclick=()=>{if(flipping)return;zoomReset();S.ui.closed=true;save();render()};
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.ui.mode=b.dataset.mode;document.activeElement.blur();save();chrome()});
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.ui.mode=b.dataset.mode;document.activeElement.blur();getSelection().removeAllRanges();save();chrome()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classList.contains('on'))return closeSheet();
   if(/INPUT|TEXTAREA/.test(document.activeElement.tagName)||$('#veil').classList.contains('on'))return;
   /* e.code, so it also works on a Thai keyboard layout; inside text boxes the browser's own undo is used */
