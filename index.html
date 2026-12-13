@@ -40,7 +40,12 @@ header{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;padding:max(10px
 header .grow{flex:1}
 .orb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;pointer-events:auto}
 .orb:hover,.tools button:hover,#tabs button:hover{background-color:color-mix(in srgb,var(--ink) 9%,transparent)}
-#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;touch-action:pinch-zoom}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none}
+#stage.zoomed{overflow:hidden}
+#months,#unzoom{position:relative;z-index:9}
+#unzoom{position:absolute;right:12px;bottom:6px;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700}
+#unzoom[hidden]{display:none}
+body.mode-write{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 footer{flex:none;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 8px max(10px,env(safe-area-inset-bottom))}
 #tabs,.tools{display:flex;align-items:center;gap:2px;padding:5px;border-radius:22px;max-width:100%}
 #tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;width:62px;padding:5px 0 4px;border-radius:17px;font-size:11px;font-weight:600;color:var(--mute)}
@@ -252,6 +257,7 @@ svg.edit{cursor:pointer;flex:none}
   <div id="penbar" class="glass" role="toolbar" aria-label="เครื่องมือเขียน"></div>
   <div id="bookbox"></div>
   <nav id="months" aria-label="เดือน"></nav>
+  <button id="unzoom" class="glass" hidden></button>
 </main>
 <footer>
   <nav id="tabs" class="glass" aria-label="หมวดในเล่ม"></nav>
@@ -626,7 +632,7 @@ function openBook(){const c=$('#cover');if(!c||flipping)return;flipping=true;c.c
   setTimeout(()=>{flipping=false;S.ui.closed=false;save();render()},600)}
 
 /* turn to (sec,i) with a page-flip in direction dir */
-function turn(sec,i,dir){if(flipping)return;const u=S.ui;document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+function turn(sec,i,dir){if(flipping)return;zoomReset();const u=S.ui;document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
   if(u.closed){u.sec=sec;u.i=i;u.closed=false;save();render();return}
   if(two)i-=i%2;if(sec===u.sec&&i===u.i){render();return}
   const oldSec=u.sec,oldI=u.i;u.sec=sec;u.i=i;save();chrome();
@@ -666,19 +672,65 @@ function stroke(ctx,s){ctx.strokeStyle=ctx.fillStyle=s.c===PENS[0]&&isDark()?'#e
   ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length-2;i+=2)ctx.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
   ctx.lineTo(p[p.length-2],p[p.length-1]);ctx.stroke()}
 function drawInk(c,id){const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,PW,PH);for(const s of S.ink[id]||[])stroke(x,s)}
-function bindInk(c,id){let cur=null,pid=null;
+/* the one stroke (or erase) being drawn right now */
+let active=null;
+function endStroke(keep){const a=active;if(!a)return;active=null;
+  if(a.cur){if(keep){(S.ink[a.id]||(S.ink[a.id]=[])).push(a.cur);undoStack.push({t:'add',id:a.id,s:a.cur});save()}drawInk(a.c,a.id)}}
+function bindInk(c,id){
   const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*PW*10)/10,Math.round((e.clientY-r.top)/r.height*PH*10)/10]};
   const erase=([x,y])=>{const a=S.ink[id]||[];for(let i=a.length-1;i>=0;i--){const p=a[i].p;let hit=false;
       for(let j=0;j<p.length&&!hit;j+=2){const bx=j+2<p.length?p[j+2]:p[j],by=j+2<p.length?p[j+3]:p[j+1],dx=bx-p[j],dy=by-p[j+1];
         const t=Math.max(0,Math.min(1,((x-p[j])*dx+(y-p[j+1])*dy)/(dx*dx+dy*dy||1)));hit=Math.hypot(x-p[j]-t*dx,y-p[j+1]-t*dy)<10+a[i].w/2}
       if(hit){undoStack.push({t:'del',id,s:a.splice(i,1)[0],i});drawInk(c,id);save()}}};
-  c.onpointerdown=e=>{if(e.pointerType==='pen')penSeen=true;else if(penSeen&&e.pointerType==='touch')return;
-    if(pid!==null||e.button>0)return;e.preventDefault();pid=e.pointerId;try{c.setPointerCapture(pid)}catch(_){}
-    if(S.ui.erase){erase(at(e));return}cur={c:S.ui.pen,w:S.ui.size,p:at(e)};const x=c.getContext('2d');stroke(x,cur)};
-  c.onpointermove=e=>{if(e.pointerId!==pid)return;const q=at(e);if(S.ui.erase){erase(q);return}if(!cur)return;
-    const n=cur.p.length;if(Math.hypot(q[0]-cur.p[n-2],q[1]-cur.p[n-1])<1.2)return;cur.p.push(...q);
-    const x=c.getContext('2d');stroke(x,{c:cur.c,w:cur.w,p:cur.p.slice(-4)})};
-  c.onpointerup=c.onpointercancel=e=>{if(e.pointerId!==pid)return;pid=null;if(cur){(S.ink[id]||(S.ink[id]=[])).push(cur);undoStack.push({t:'add',id,s:cur});cur=null;drawInk(c,id);save()}}}
+  c.onpointerdown=e=>{if(pinch||e.button>0)return;const type=e.pointerType;
+    if(type==='pen')penSeen=true;else if(type==='touch'&&(penSeen||active))return;
+    /* a pencil always wins: drop a resting palm, and close any stroke whose "lift" never arrived */
+    if(active)endStroke(active.type!=='touch');
+    e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(_){}
+    active={c,id,pid:e.pointerId,type,cur:null};
+    if(S.ui.erase){erase(at(e));return}
+    active.cur={c:S.ui.pen,w:S.ui.size,p:at(e)};stroke(c.getContext('2d'),active.cur)};
+  c.onpointermove=e=>{if(!active||active.c!==c||e.pointerId!==active.pid)return;
+    /* take every sample the pencil recorded, not only one per frame */
+    const list=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];
+    for(const ev of list.length?list:[e]){const q=at(ev);if(S.ui.erase){erase(q);continue}const cur=active.cur;if(!cur)return;
+      const n=cur.p.length;if(Math.hypot(q[0]-cur.p[n-2],q[1]-cur.p[n-1])<.8)continue;cur.p.push(...q);
+      stroke(c.getContext('2d'),{c:cur.c,w:cur.w,p:cur.p.slice(-4)})}};
+  c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active&&active.c===c&&e.pointerId===active.pid)endStroke(true)};
+  /* stops iPad Scribble and text-selection from swallowing quick pencil strokes */
+  for(const t of ['touchstart','touchmove'])c.addEventListener(t,e=>{if(S.ui.mode==='write')e.preventDefault()},{passive:false})}
+
+/* ---------- zoom: pinch with two fingers (any mode), Ctrl + wheel on a computer ---------- */
+const view={z:1,x:0,y:0},touches=new Map();
+let pinch=null,pan=null;
+function centre(){const r=$('#bookbox').getBoundingClientRect();return{x:r.left+r.width/2-view.x,y:r.top+r.height/2-view.y,w:r.width/view.z,h:r.height/view.z}}
+function applyView(){const box=$('#bookbox'),c=centre();view.z=Math.max(1,Math.min(4,view.z));
+  const mx=(c.w*view.z-c.w)/2+(view.z>1?40:0),my=(c.h*view.z-c.h)/2+(view.z>1?40:0);
+  view.x=Math.max(-mx,Math.min(mx,view.x));view.y=Math.max(-my,Math.min(my,view.y));
+  box.style.transform=view.z>1?`translate(${view.x}px,${view.y}px) scale(${view.z})`:'';
+  $('#stage').classList.toggle('zoomed',view.z>1);const b=$('#unzoom');b.hidden=view.z<=1;b.textContent=Math.round(view.z*100)+'% · พอดีจอ'}
+function zoomReset(){view.z=1;view.x=view.y=0;applyView()}
+function zoomAt(z,px,py,from){const c=centre(),f=from||{z:view.z,x:view.x,y:view.y,px,py};
+  const qx=(f.px-c.x-f.x)/f.z,qy=(f.py-c.y-f.y)/f.z;view.z=Math.max(1,Math.min(4,z));view.x=px-c.x-view.z*qx;view.y=py-c.y-view.z*qy;
+  if(view.z===1)view.x=view.y=0;applyView()}
+const two_=()=>{const [a,b]=[...touches.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,px:(a.x+b.x)/2,py:(a.y+b.y)/2}};
+$('#stage').addEventListener('pointerdown',e=>{if(e.target.closest('#penbar,#months,#unzoom'))return;
+  if(e.pointerType==='pen'){pinch=null;touches.clear();return}
+  if(e.pointerType==='touch'){if(active&&active.type==='pen')return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(touches.size===2){endStroke(false);sx=null;pan=null;const t=two_();pinch={d:t.d,z:view.z,x:view.x,y:view.y,px:t.px,py:t.py};return}}
+  const writing=S.ui.mode==='write';
+  if(writing&&!e.target.closest('canvas.ink,button,input,textarea')&&e.target.closest('.page')&&!e.target.closest('.page').querySelector('canvas.ink'))toast('หน้านี้เขียนด้วยปากกาไม่ได้ ใช้โหมดพิมพ์แทน');
+  if(view.z>1&&!writing&&!e.target.closest('input,textarea,button,.items,svg.edit'))pan={id:e.pointerId,px:e.clientX,py:e.clientY}},true);
+addEventListener('pointermove',e=>{if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch){if(touches.size===2){const t=two_();zoomAt(pinch.z*t.d/pinch.d,t.px,t.py,pinch)}return}
+  if(pan&&pan.id===e.pointerId){view.x+=e.clientX-pan.px;view.y+=e.clientY-pan.py;pan.px=e.clientX;pan.py=e.clientY;applyView()}});
+for(const t of ['pointerup','pointercancel'])addEventListener(t,e=>{touches.delete(e.pointerId);if(pan&&pan.id===e.pointerId)pan=null;
+  if(pinch&&touches.size<2){pinch=null;sx=null;if(view.z<1.06)zoomReset()}});
+$('#stage').addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoomAt(view.z*Math.exp(-e.deltaY*.01),e.clientX,e.clientY)}
+  else if(view.z>1&&!e.target.closest('.items,textarea')){e.preventDefault();view.x-=e.deltaX;view.y-=e.deltaY;applyView()}},{passive:false});
+document.addEventListener('gesturestart',e=>e.preventDefault()); /* Safari's own page zoom */
+$('#unzoom').onclick=zoomReset;
+
 function undo(){const a=undoStack.pop();if(!a){toast('ไม่มีอะไรให้ย้อน');return}const list=S.ink[a.id]||(S.ink[a.id]=[]);
   if(a.t==='add'){const i=list.indexOf(a.s);if(i>-1)list.splice(i,1)}else list.splice(a.i,0,a.s);
   const c=document.querySelector(`.page[data-pid="${a.id}"] canvas`);if(c)drawInk(c,a.id);else toast('ย้อนเส้นในหน้าอื่นแล้ว');save()}
@@ -749,7 +801,7 @@ $('#theme').onclick=()=>{S.look.theme=isDark()?'light':'dark';save();render()};
 darkMQ.addEventListener('change',()=>S.look.theme==='auto'&&render());
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#gear').onclick=settings;
 $('#today').onclick=()=>{const now=new Date();openTrack(now.getFullYear()===S.year?iso(now):S.year+'-'+pad((S.ui.lastMonth||0)+1)+'-01')};
-$('#close').onclick=()=>{if(flipping)return;S.ui.closed=true;save();render()};
+$('#close').onclick=()=>{if(flipping)return;zoomReset();S.ui.closed=true;save();render()};
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.ui.mode=b.dataset.mode;document.activeElement.blur();save();chrome()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classList.contains('on'))return closeSheet();
   if(/INPUT|TEXTAREA/.test(document.activeElement.tagName)||$('#veil').classList.contains('on'))return;
@@ -757,11 +809,11 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').classList.contain
   if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.code==='KeyZ'){e.preventDefault();undo();return}
   if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
 let sx=null,sy=0;
-$('#stage').addEventListener('pointerdown',e=>{sx=null;if(S.ui.mode==='write'||e.target.closest('input,textarea,.items,#months,#penbar')||(visualViewport&&visualViewport.scale>1.01))return;sx=e.clientX;sy=e.clientY});
+$('#stage').addEventListener('pointerdown',e=>{sx=null;if(S.ui.mode==='write'||e.target.closest('input,textarea,.items,#months,#penbar')||(view.z>1||pinch||(visualViewport&&visualViewport.scale>1.01)))return;sx=e.clientX;sy=e.clientY});
 addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)step(dx<0?1:-1)});
 let lastW=innerWidth,rz=0;
 addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const typing=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
-  if(typing&&innerWidth===lastW)return;lastW=innerWidth;if(!flipping)render()},120)});
+  if(typing&&innerWidth===lastW)return;lastW=innerWidth;if(!flipping&&!active&&!pinch){render();applyView()}},120)});
 
 load().then(()=>{render();if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})});
 </script>
