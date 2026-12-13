@@ -98,6 +98,7 @@ canvas.under{position:absolute;inset:0;width:560px;height:780px;pointer-events:n
 .mode-hand .page .body :is(.tbtn,.tbtn *,svg.edit,svg.edit *,.photo button,.photo button *,h2 button,h2 button *){pointer-events:auto}
 .mode-write .tbtn{position:relative;z-index:6}
 svg.edit{cursor:pointer;flex:none}
+.page.lift{overflow:visible;z-index:6}
 .pics{position:absolute;inset:0;z-index:4;pointer-events:none}
 .pic{position:absolute;pointer-events:auto;touch-action:none;cursor:move}
 .pic img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
@@ -637,17 +638,21 @@ function bindPic(el,it,pid){let d=null;
     const q=pos(e),cx=it.x+it.w/2,cy=it.y+it.h/2;
     d={id:e.pointerId,mode:e.target.classList.contains('size')?'size':e.target.classList.contains('turn')?'turn':'move',q,cx,cy,x:it.x,y:it.y,w:it.w,h:it.h,r:it.r||0,
       far:Math.hypot(q.x-cx,q.y-cy)||1,ang:Math.atan2(q.y-cy,q.x-cx),last:e};
-    try{el.setPointerCapture(e.pointerId)}catch(_){}};
+    try{el.setPointerCapture(e.pointerId)}catch(_){}
+    el.closest('.page').classList.add('lift')};
   el.onpointermove=e=>{if(!d||e.pointerId!==d.id||pinch)return;d.last=e;const q=pos(e);
     if(d.mode==='move'){it.x=d.x+q.x-d.q.x;it.y=d.y+q.y-d.q.y}
     else if(d.mode==='size'){const k=Math.max(40/Math.max(d.w,d.h),Math.min(900/Math.max(d.w,d.h),Math.hypot(q.x-d.cx,q.y-d.cy)/d.far));it.w=d.w*k;it.h=d.h*k;it.x=d.cx-it.w/2;it.y=d.cy-it.h/2}
     else{let r=d.r+(Math.atan2(q.y-d.cy,q.x-d.cx)-d.ang)*180/Math.PI;const near=Math.round(r/90)*90;it.r=Math.abs(r-near)<4?near:r}
     placePic(el,it)};
   el.onpointerup=el.onpointercancel=e=>{if(!d||e.pointerId!==d.id)return;const mode=d.mode;d=null;
-    /* dropped on the facing page: the picture moves there */
-    const other=mode==='move'&&[...document.querySelectorAll('#book>.page[data-pid]')].find(pg=>{const r=pg.getBoundingClientRect();return pg.dataset.pid!==pid&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom});
-    if(other){const from=page(),to=other.getBoundingClientRect(),list=S.pics[pid];list.splice(list.indexOf(it),1);
-      it.x+=(from.left-to.left)/to.width*PW;(S.pics[other.dataset.pid]||(S.pics[other.dataset.pid]=[])).push(it);refreshPics(pid);refreshPics(other.dataset.pid);const moved=document.querySelectorAll(`#book .page[data-pid="${other.dataset.pid}"] .pic`);moved.length&&moved[moved.length-1].classList.add('on')}
+    const home=el.closest('.page');home.classList.remove('lift');
+    /* the picture belongs to whichever page its middle ends up on */
+    const from=home.getBoundingClientRect(),mx=from.left+(it.x+it.w/2)/PW*from.width;
+    const other=mode==='move'&&[...document.querySelectorAll('#book>.page[data-pid]')].find(pg=>{const r=pg.getBoundingClientRect();return pg.dataset.pid!==pid&&mx>=r.left&&mx<=r.right});
+    if(other){const to=other.getBoundingClientRect(),list=S.pics[pid];list.splice(list.indexOf(it),1);
+      it.x+=(from.left-to.left)/to.width*PW;(S.pics[other.dataset.pid]||(S.pics[other.dataset.pid]=[])).push(it);refreshPics(pid);refreshPics(other.dataset.pid);
+      const moved=document.querySelectorAll(`#book .page[data-pid="${other.dataset.pid}"] .pic`);moved.length&&moved[moved.length-1].classList.add('on')}
     /* never let a picture get lost outside the paper */
     it.x=Math.max(30-it.w,Math.min(PW-30,it.x));it.y=Math.max(30-it.h,Math.min(PH-30,it.y));placePic(el,it);save()}}
 function stickImage(file){if(!file||!/^image\//.test(file.type))return;
@@ -788,32 +793,45 @@ function watchHold(a,q){if(a.anchor&&Math.hypot(q[0]-a.anchor[0],q[1]-a.anchor[1
   a.hold=setTimeout(()=>{if(active!==a||!a.cur||Math.hypot(a.raw[0]-a.cur.p[0],a.raw[1]-a.cur.p[1])<20)return;
     a.straight=true;straightLine(a,a.raw);paint(a)},HOLD_MS)}
 /* the whole stroke is repainted over a copy of the page, so see-through ink does not build up in dots */
-function paint(a){a.raf=0;if(active!==a||!a.cur)return;const x=a.on.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,a.on.width,a.on.height);x.drawImage(a.base,0,0);x.restore();stroke(x,a.cur)}
+const shifted=(s,dx)=>dx?Object.assign({},s,{p:s.p.map((v,i)=>i%2?v:Math.round((v+dx)*10)/10)}):Object.assign({},s,{p:s.p.slice()});
+const reaches=s=>{const xs=s.p.filter((v,i)=>!(i%2));return Math.max(...xs)>=-s.w/2&&Math.min(...xs)<=PW+s.w/2};
+function paint(a){a.raf=0;if(active!==a||!a.cur)return;
+  for(const g of a.pages){const x=g.on.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,g.on.width,g.on.height);x.drawImage(g.base,0,0);x.restore();
+    const part=shifted(a.cur,g.dx);if(reaches(part))stroke(x,part)}}
+let gesture=0;
 function endStroke(keep){const a=active;if(!a)return;active=null;cancelAnimationFrame(a.raf);clearTimeout(a.hold);
   /* finish exactly where the pen lifted */
   if(a.cur&&a.ease<1&&!a.straight){const p=a.cur.p;if(Math.hypot(a.raw[0]-p[p.length-2],a.raw[1]-p[p.length-1])>.8)p.push(...a.raw)}
-  if(a.cur){if(keep){(S.ink[a.id]||(S.ink[a.id]=[])).push(a.cur);undoStack.push({t:'add',id:a.id,s:a.cur});save()}drawInk(a.c,a.id)}}
+  if(!a.cur)return;
+  for(const g of a.pages){const part=shifted(a.cur,g.dx);
+    if(keep&&reaches(part)){(S.ink[g.id]||(S.ink[g.id]=[])).push(part);undoStack.push({t:'add',id:g.id,s:part,g:a.g})}drawInk(g.c,g.id)}
+  if(keep)save()}
 function bindInk(c,id){
   const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*PW*10)/10,Math.round((e.clientY-r.top)/r.height*PH*10)/10]};
-  const erase=([x,y])=>{const a=S.ink[id]||[];for(let i=a.length-1;i>=0;i--){const p=a[i].p;let hit=false;
+  const erase=([x,y],c,id,g)=>{const a=S.ink[id]||[];for(let i=a.length-1;i>=0;i--){const p=a[i].p;let hit=false;
       for(let j=0;j<p.length&&!hit;j+=2){const bx=j+2<p.length?p[j+2]:p[j],by=j+2<p.length?p[j+3]:p[j+1],dx=bx-p[j],dy=by-p[j+1];
         const t=Math.max(0,Math.min(1,((x-p[j])*dx+(y-p[j+1])*dy)/(dx*dx+dy*dy||1)));hit=Math.hypot(x-p[j]-t*dx,y-p[j+1]-t*dy)<10+a[i].w/2}
-      if(hit){undoStack.push({t:'del',id,s:a.splice(i,1)[0],i});drawInk(c,id);save()}}};
+      if(hit){undoStack.push({t:'del',id,s:a.splice(i,1)[0],i,g});drawInk(c,id);save()}}};
+  const rub=q=>{for(const g of active.pages)erase([q[0]+g.dx,q[1]],g.c,g.id,active.g)};
   c.onpointerdown=e=>{if(pinch||e.button>0)return;const type=e.pointerType;
     if(type==='pen')penSeen=true;else if(type==='touch'&&(penSeen||active))return;
     /* a pencil always wins: drop a resting palm, and close any stroke whose "lift" never arrived */
     if(active)endStroke(active.type!=='touch');
     closePens();e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(_){}
-    active={c,id,pid:e.pointerId,type,cur:null,raf:0};
-    if(S.ui.erase){erase(at(e));return}
+    active={c,id,pid:e.pointerId,type,cur:null,raf:0,g:++gesture};
+    /* the facing page, so a line can carry on across the middle of the book */
+    const mine=c.getBoundingClientRect();
+    active.pages=[{c,id,dx:0},...[...document.querySelectorAll('#book>.page canvas.ink')].filter(o=>o!==c).map(o=>({c:o,id:o.closest('.page').dataset.pid,dx:o.getBoundingClientRect().left>mine.left?-PW:PW}))];
+    if(S.ui.erase){rub(at(e));return}
     const k=tool(),b=brush(k);active.cur={t:k,c:b.c,w:b.w,a:b.a,p:at(e)};
     /* the line trails the pen a little, which irons out hand shake */
     active.ease=1-b.s*.82;active.tip=active.raw=active.cur.p.slice();watchHold(active,active.raw);
-    active.on=k==='hi'?underOf(c):c;active.base=h('canvas',{width:c.width,height:c.height});active.base.getContext('2d').drawImage(active.on,0,0);stroke(active.on.getContext('2d'),active.cur)};
+    for(const g of active.pages){g.on=k==='hi'?underOf(g.c):g.c;g.base=h('canvas',{width:c.width,height:c.height});g.base.getContext('2d').drawImage(g.on,0,0)}
+    paint(active)};
   c.onpointermove=e=>{if(!active||active.c!==c||e.pointerId!==active.pid)return;
     /* take every sample the pencil recorded, not only one per frame */
     const list=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];
-    for(const ev of list.length?list:[e]){const q=at(ev);if(S.ui.erase){erase(q);continue}const cur=active.cur;if(!cur)return;
+    for(const ev of list.length?list:[e]){const q=at(ev);if(S.ui.erase){rub(q);continue}const cur=active.cur;if(!cur)return;
       active.raw=q;watchHold(active,q);if(active.straight){straightLine(active,q);continue}const tip=active.tip=[active.tip[0]+(q[0]-active.tip[0])*active.ease,active.tip[1]+(q[1]-active.tip[1])*active.ease];
       const n=cur.p.length;if(Math.hypot(tip[0]-cur.p[n-2],tip[1]-cur.p[n-1])<(cur.t==='hi'?1.6:.8))continue;cur.p.push(Math.round(tip[0]*10)/10,Math.round(tip[1]*10)/10)}
     if(active.cur&&!active.raf){const a=active;a.raf=requestAnimationFrame(()=>paint(a))}};
@@ -864,6 +882,7 @@ document.addEventListener('contextmenu',e=>{if(!typable(e.target))e.preventDefau
 $('#stage').addEventListener('touchstart',e=>{if(S.ui.mode==='write'&&!e.target.closest('button,input,textarea,#penpop'))e.preventDefault()},{passive:false});
 
 function undo(){const a=undoStack.pop();if(!a){toast('ไม่มีอะไรให้ย้อน');return}
+  const next=undoStack[undoStack.length-1];if(a.g&&next&&next.g===a.g)queueMicrotask(undo);
   if(a.t==='pic'){(S.pics[a.id]||(S.pics[a.id]=[])).splice(a.i,0,a.s);save();refreshPics(a.id);return}const list=S.ink[a.id]||(S.ink[a.id]=[]);
   if(a.t==='add'){const i=list.indexOf(a.s);if(i>-1)list.splice(i,1)}else list.splice(a.i,0,a.s);
   const c=document.querySelector(`.page[data-pid="${a.id}"] canvas.ink`);if(c)drawInk(c,a.id);else toast('ย้อนเส้นในหน้าอื่นแล้ว');save()}
