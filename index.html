@@ -95,7 +95,7 @@ canvas.ink{position:absolute;inset:0;width:560px;height:780px;pointer-events:non
 canvas.under{position:absolute;inset:0;width:560px;height:780px;pointer-events:none}
 .mode-write canvas.ink{pointer-events:auto;touch-action:none;cursor:crosshair}
 .mode-hand .page .body *{pointer-events:none}
-.mode-hand .page .body :is(.tbtn,.tbtn *,svg.edit,svg.edit *,.photo button,.photo button *){pointer-events:auto}
+.mode-hand .page .body :is(.tbtn,.tbtn *,svg.edit,svg.edit *,.photo button,.photo button *,h2 button,h2 button *){pointer-events:auto}
 .mode-write .tbtn{position:relative;z-index:6}
 svg.edit{cursor:pointer;flex:none}
 .pics{position:absolute;inset:0;z-index:4;pointer-events:none}
@@ -157,7 +157,7 @@ svg.edit{cursor:pointer;flex:none}
 .mode-write .photo .x.drop{z-index:6}
 .photo .change svg.i{width:18px;height:18px}
 .mode-write .photo .x,.mode-write .photo .change,.mode-write .photo>.pick:only-child{z-index:6}
-.mode-write .photo>.pick:only-child,.mode-write .vision button.soft{position:relative;z-index:6}
+.mode-write .photo>.pick:only-child,.mode-write h2 button{position:relative;z-index:6}
 .field{display:flex;gap:10px;align-items:baseline;border-bottom:1px solid var(--line);margin-top:14px;padding-bottom:4px}
 .field label{color:var(--mute);font-size:14px;flex:none}
 .vision{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0;grid-auto-rows:1fr}
